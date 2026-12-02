@@ -1,0 +1,23 @@
+# clippy.toml — workspace-level Clippy configuration for The Grid.
+#
+# Keep lint levels in Cargo.toml. Use this file only for Clippy options that
+# Cargo's `[workspace.lints.clippy]` cannot express.
+
+# The Grid is pre-1.0, so Clippy should report public-API improvements instead
+# of suppressing lints that might be breaking changes for downstream crates.
+avoid-breaking-exported-api = false
+
+# Keep production code on structured logging. `clippy::disallowed_macros` is in
+# the style group, and Cargo.toml enables that group at warn level.
+disallowed-macros = [
+    { path = "std::print", reason = "Use structured logging instead of stdout", replacement = "tracing::debug!" },
+    { path = "std::println", reason = "Use structured logging instead of stdout", replacement = "tracing::info!" },
+    { path = "std::eprint", reason = "Use structured logging instead of stderr", replacement = "tracing::warn!" },
+    { path = "std::eprintln", reason = "Use structured logging instead of stderr", replacement = "tracing::error!" },
+    { path = "std::dbg", reason = "Debug dumps should not ship in committed code", replacement = "tracing::debug!" },
+]
+
+# Tune noisy complexity lints to this workspace instead of fighting them per
+# crate. Defaults are currently too permissive for API boundaries.
+too-many-arguments-threshold = 6
+type-complexity-threshold = 200

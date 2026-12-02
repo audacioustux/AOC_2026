@@ -14,9 +14,10 @@ to TheGrid without changing their logic.
 ## Run
 
 ```bash
-cargo test
-cargo run --release -- day01 1 path/to/your/input.txt   # part 1
-cargo run --release -- day01 2 path/to/your/input.txt   # part 2
+task ci:check                                           # the gate: format, clippy, tests
+cargo run --release -- day01 1 path/to/your/input.txt   # day 1, part 1
+cargo run --release -- day01 2 path/to/your/input.txt   # day 1, part 2
+cargo run --release -- day02 1 path/to/your/input.txt   # day 2, part 1
 ```
 
 Put your puzzle input wherever you like; `inputs/` and `*.input.txt` are git-ignored because
@@ -27,7 +28,10 @@ inputs are personal to each AoC account.
 ```
 src/systems.rs   the Grid-shaped core: Behavior, Inbox, Effects, Runner (couplings, FIFO delivery)
 src/day01.rs     day 1 as three Systems wired in a line, plus its tests
-src/main.rs      CLI: aoc2026 <day> <input-file>
+src/day02.rs     day 2 as two Systems wired in a line, plus its tests
+src/main.rs      CLI: aoc2026 <day> <part> <input-file>
+Taskfile.yml     the gate (task ci:check) and the run command
+rust-toolchain.toml, rustfmt.toml, clippy.toml   copied from TheGrid (see Tooling)
 ```
 
 ## Day 1: Systems
@@ -46,6 +50,22 @@ host text ─▶ [Scanner] ──ids──▶ [Tally] ──counts──▶ [Ans
 Part 2 changes only Answer: `Part::Two` makes it rank the other way. Scanner and Tally are
 shared. Ties are broken by the smaller ID. A malformed line stops the Scanner before it sends
 `End`, so no answer is ever computed from a partial list.
+
+## Day 2: Systems
+
+```
+host text ─▶ [Parser] ──instructions──▶ [Walker] ──total──▶ host (report)
+                 └──────── report (bad character) ──────────▶ host
+```
+
+| System | State                           | Speaks when                    | Job |
+|--------|---------------------------------|--------------------------------|-----|
+| Parser | none                            | the program arrives            | each colour → an instruction, then `End`; or a bad-character report, and then nothing |
+| Walker | where the robot stands, distance so far | an instruction or `End` arrives | walks to the next waypoint of that colour; on `End`, reports the total |
+
+The waypoints repeat `roygbv`, and the robot starts on red. An instruction walks forward to the
+next waypoint of that colour. The same colour as the robot stands on is a full lap of six.
+Whitespace is ignored.
 
 ## Model mapping (and what moves to TheGrid)
 
@@ -72,7 +92,25 @@ Two simplifications are deliberate for a batch solution. The whole input arrives
 message. A TheGrid run would send a stream of messages instead, and `Scanner` would not change.
 Also, `Inbox.seq` is a `u64` here and a `Seq` newtype there.
 
+## Tooling
+
+Follows TheGrid (`nobinalo/TheGrid`):
+
+- `rust-toolchain.toml` pins the same dated nightly as TheGrid. `rustfmt.toml` and `clippy.toml`
+  are copied from it.
+- The lint levels in `Cargo.toml` are TheGrid's workspace lints, trimmed to a crate with no
+  dependencies.
+- `Taskfile.yml` has the same gate, `task ci:check`: format check, clippy with warnings denied,
+  and tests. The `task` binary is not installed in the container this was built in, so the same
+  commands were run directly.
+
+Not copied: TheGrid's Nix flake (its build runs inside a devshell, and this crate has no flake
+yet), the linker tuning in `.cargo/config.toml` (tuned for TheGrid's build machine), and
+`deny.toml` (this crate has no dependencies to audit).
+
 ## Status
 
-- Day 1, parts 1 and 2: implemented and tested. Both run against the author's own input. The
-  answers are not recorded in this repo, as Advent of Code asks.
+- Day 1, parts 1 and 2: implemented and tested.
+- Day 2, part 1: implemented and tested. Part 2 is not written yet.
+
+The answers to both days are not recorded in this repo, as Advent of Code asks.

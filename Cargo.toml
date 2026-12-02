@@ -5,3 +5,41 @@ edition = "2024"
 publish = false
 
 [dependencies]
+
+# Lint levels follow TheGrid's workspace lints (Cargo.toml [workspace.lints] in
+# nobinalo/TheGrid), trimmed to what applies to a crate with no dependencies.
+[lints.rust]
+unstable_features = "allow"
+unexpected_cfgs = "warn"
+ambiguous_negative_literals = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+# Build failures: clippy is highly confident about these.
+correctness = { level = "deny", priority = 1 }
+suspicious = { level = "deny", priority = 1 }
+# Warnings: useful signal, not blocking on their own; CI denies them via -D warnings.
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+# Overrides.
+unwrap_used = "warn"
+expect_used = "allow"
+wildcard_imports = "warn"
+module_name_repetitions = "allow"
+must_use_candidate = "warn"
+missing_errors_doc = "warn"
+cargo_common_metadata = "warn"
+redundant_pub_crate = "warn"
+as_pointer_underscore = "warn"
+assertions_on_result_states = "warn"
+disallowed_script_idents = "warn"
+empty_enum_variants_with_brackets = "warn"
+fn_to_numeric_cast_any = "warn"
+redundant_type_annotations = "warn"
+unneeded_field_pattern = "warn"

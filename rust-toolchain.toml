@@ -1,0 +1,7 @@
+[toolchain]
+# Dated, not bare `nightly`: an unpinned channel means each machine resolves a
+# different compiler, so CI fetched 2026-08-07 and rejected code that a local
+# 2026-07-13 clippy had passed (`assert_is_empty` did not exist in July). Lint
+# drift then arrives as a red CI run on an unrelated commit. Bump deliberately.
+channel = "nightly-2026-08-18"
+components = ["rustfmt", "clippy", "cargo", "rustc", "rust-std", "rust-src"]

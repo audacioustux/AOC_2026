@@ -8,10 +8,9 @@
 //!                  └──────────── report (malformed line) ────────▶ host
 //! ```
 //!
-//! Messages are bytes, as they are at TheGrid's boundary; each System decodes its own input.
+//! Messages are bytes, as they are at `TheGrid`'s boundary; each System decodes its own input.
 
-use std::collections::BTreeMap;
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use crate::systems::{Behavior, Effects, Inbox, Port, Runner};
 
@@ -72,6 +71,11 @@ pub enum Part {
 
 /// Solve one part for the whole puzzle input, delivered as one message to the Scanner.
 /// Only the Answer System differs between the parts; Scanner and Tally are shared.
+///
+/// # Errors
+///
+/// Returns an error for a malformed line, fewer than three distinct IDs, or a product that
+/// overflows `u64`.
 pub fn solve(part: Part, input: &[u8]) -> Result<u64, Day01Error> {
     let rank = match part {
         Part::One => Rank::MostCommon,
@@ -116,32 +120,33 @@ impl Msg {
     fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         match self {
-            Msg::Id(id) => {
+            Self::Id(id) => {
                 out.push(TAG_ID);
                 put_u64(&mut out, *id);
-            }
-            Msg::End => out.push(TAG_END),
-            Msg::Counts(pairs) => {
+            },
+            Self::End => out.push(TAG_END),
+            Self::Counts(pairs) => {
                 out.push(TAG_COUNTS);
                 for &(id, count) in pairs {
                     put_u64(&mut out, id);
                     put_u64(&mut out, count);
                 }
-            }
+            },
         }
         out
     }
 
-    fn decode(bytes: &[u8]) -> Option<Msg> {
+    fn decode(bytes: &[u8]) -> Option<Self> {
         let (&tag, body) = bytes.split_first()?;
         match tag {
-            TAG_ID if body.len() == 8 => Some(Msg::Id(read_u64(body))),
-            TAG_END if body.is_empty() => Some(Msg::End),
-            TAG_COUNTS if body.len() % 16 == 0 => Some(Msg::Counts(
-                body.chunks_exact(16)
-                    .map(|pair| (read_u64(&pair[..8]), read_u64(&pair[8..])))
-                    .collect(),
-            )),
+            TAG_ID if body.len() == 8 => Some(Self::Id(read_u64(body))),
+            TAG_END if body.is_empty() => Some(Self::End),
+            TAG_COUNTS if body.len() % 16 == 0 => {
+                let (pairs, _) = body.as_chunks::<16>();
+                Some(Self::Counts(
+                    pairs.iter().map(|pair| (read_u64(&pair[..8]), read_u64(&pair[8..]))).collect(),
+                ))
+            },
             _ => None,
         }
     }
@@ -160,34 +165,30 @@ impl Report {
     fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         match *self {
-            Report::Answer(n) => {
+            Self::Answer(n) => {
                 out.push(TAG_ANSWER);
                 put_u64(&mut out, n);
-            }
-            Report::Malformed { line } => {
+            },
+            Self::Malformed { line } => {
                 out.push(TAG_MALFORMED);
                 put_u64(&mut out, line);
-            }
-            Report::TooFew { distinct } => {
+            },
+            Self::TooFew { distinct } => {
                 out.push(TAG_TOO_FEW);
                 put_u64(&mut out, distinct);
-            }
-            Report::Overflow => out.push(TAG_OVERFLOW),
+            },
+            Self::Overflow => out.push(TAG_OVERFLOW),
         }
         out
     }
 
-    fn decode(bytes: &[u8]) -> Option<Report> {
+    fn decode(bytes: &[u8]) -> Option<Self> {
         let (&tag, body) = bytes.split_first()?;
         match (tag, body.len()) {
-            (TAG_ANSWER, 8) => Some(Report::Answer(read_u64(body))),
-            (TAG_MALFORMED, 8) => Some(Report::Malformed {
-                line: read_u64(body),
-            }),
-            (TAG_TOO_FEW, 8) => Some(Report::TooFew {
-                distinct: read_u64(body),
-            }),
-            (TAG_OVERFLOW, 0) => Some(Report::Overflow),
+            (TAG_ANSWER, 8) => Some(Self::Answer(read_u64(body))),
+            (TAG_MALFORMED, 8) => Some(Self::Malformed { line: read_u64(body) }),
+            (TAG_TOO_FEW, 8) => Some(Self::TooFew { distinct: read_u64(body) }),
+            (TAG_OVERFLOW, 0) => Some(Self::Overflow),
             _ => None,
         }
     }
@@ -200,7 +201,7 @@ impl Behavior for Scanner {
     fn handle(&mut self, inbox: &Inbox, out: &mut Effects) {
         for (index, raw) in inbox.payload.split(|&b| b == b'\n').enumerate() {
             match parse_id_line(raw) {
-                Ok(None) => {}
+                Ok(None) => {},
                 Ok(Some(id)) => out.emit(SCANNER_OUT_IDS, Msg::Id(id).encode()),
                 Err(()) => {
                     // A bad record stops this stream. No `End` follows, so nothing downstream
@@ -208,7 +209,7 @@ impl Behavior for Scanner {
                     let line = index as u64 + 1;
                     out.emit(SCANNER_OUT_REPORT, Report::Malformed { line }.encode());
                     return;
-                }
+                },
             }
         }
         out.emit(SCANNER_OUT_IDS, Msg::End.encode());
@@ -237,7 +238,7 @@ impl Behavior for Tally {
             Some(Msg::End) => {
                 let pairs = self.counts.iter().map(|(&id, &n)| (id, n)).collect();
                 out.emit(TALLY_OUT_COUNTS, Msg::Counts(pairs).encode());
-            }
+            },
             other => unreachable!("Tally is wired only to Scanner's ID stream, got {other:?}"),
         }
     }
@@ -261,10 +262,7 @@ impl Behavior for Answer {
         let Some(Msg::Counts(counts)) = Msg::decode(inbox.payload) else {
             unreachable!("Answer is wired only to Tally's counts");
         };
-        out.emit(
-            ANSWER_OUT_REPORT,
-            three_ranked_product(counts, self.rank).encode(),
-        );
+        out.emit(ANSWER_OUT_REPORT, three_ranked_product(counts, self.rank).encode());
     }
 }
 
@@ -272,9 +270,7 @@ impl Behavior for Answer {
 /// so the same input always gives the same product.
 fn three_ranked_product(mut counts: Vec<(u64, u64)>, rank: Rank) -> Report {
     if counts.len() < 3 {
-        return Report::TooFew {
-            distinct: counts.len() as u64,
-        };
+        return Report::TooFew { distinct: counts.len() as u64 };
     }
     counts.sort_by(|a, b| {
         let by_count = match rank {
@@ -330,18 +326,12 @@ mod tests {
 
     #[test]
     fn a_bad_line_is_reported_with_its_number_and_no_answer_is_given() {
-        assert_eq!(
-            solve(Part::One, b"57\n5x\n43\n76\n"),
-            Err(Day01Error::MalformedLine(2))
-        );
+        assert_eq!(solve(Part::One, b"57\n5x\n43\n76\n"), Err(Day01Error::MalformedLine(2)));
     }
 
     #[test]
     fn fewer_than_three_distinct_ids_is_an_error() {
-        assert_eq!(
-            solve(Part::One, b"5\n5\n5\n"),
-            Err(Day01Error::TooFewIds(1))
-        );
+        assert_eq!(solve(Part::One, b"5\n5\n5\n"), Err(Day01Error::TooFewIds(1)));
     }
 
     #[test]

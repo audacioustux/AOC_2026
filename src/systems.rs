@@ -1,15 +1,17 @@
-//! A local, dependency-free stand-in for the part of TheGrid's semantic model that a
-//! batch solution needs. Names and shapes mirror `rust/grid-sdk` so that a System written
-//! here moves to TheGrid by changing its imports, not its logic:
+//! A local, dependency-free stand-in for the part of `TheGrid`'s semantic model that a batch
+//! solution needs.
 //!
-//! | here                              | TheGrid (`rust/grid-sdk`)                          |
+//! Names and shapes mirror `rust/grid-sdk`, so a System written here moves to `TheGrid` by
+//! changing its imports, not its logic:
+//!
+//! | here                              | `TheGrid` (`rust/grid-sdk`)                        |
 //! |-----------------------------------|----------------------------------------------------|
 //! | `Behavior::handle`                | `Behavior::handle(&mut self, &Inbox, &mut Effects)` |
 //! | `Inbox { seq, payload, port }`    | `Inbox { seq: Seq, payload, port: u32 }`           |
 //! | `Effects::emit(port, payload)`    | `Effects::emit(cap_slot: u32, payload: Vec<u8>)`   |
 //! | `Runner::couple(source, listener)`| a coupling a System creates from its source cap    |
 //!
-//! The rules here are the ones TheGrid enforces, so a solution that passes here does not
+//! The rules here are the ones `TheGrid` enforces, so a solution that passes here does not
 //! depend on anything this runner does for it:
 //! - a System changes only inside `handle`; nothing reaches into another System's state;
 //! - an outbound port has exactly one writer (the System that owns it) and any number of
@@ -77,6 +79,7 @@ pub struct Runner {
 }
 
 impl Runner {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -91,33 +94,22 @@ impl Runner {
     pub fn couple(&mut self, source: (SystemId, Port), listener: (SystemId, Port)) {
         self.couplings
             .entry(source)
-            .or_insert_with(|| Coupling {
-                listeners: Vec::new(),
-                next_seq: 0,
-            })
+            .or_insert_with(|| Coupling { listeners: Vec::new(), next_seq: 0 })
             .listeners
             .push(listener);
     }
 
     /// The host boundary: a message from outside the Grid, delivered to an inbound port.
     pub fn deliver(&mut self, target: SystemId, port: Port, payload: Vec<u8>) {
-        self.queue.push_back(Delivery {
-            target,
-            port,
-            seq: 0,
-            payload,
-        });
+        self.queue.push_back(Delivery { target, port, seq: 0, payload });
     }
 
     /// Run steps until no message is in flight.
     pub fn run(&mut self) {
         while let Some(delivery) = self.queue.pop_front() {
             let mut out = Effects::default();
-            let inbox = Inbox {
-                seq: delivery.seq,
-                payload: &delivery.payload,
-                port: delivery.port,
-            };
+            let inbox =
+                Inbox { seq: delivery.seq, payload: &delivery.payload, port: delivery.port };
             self.systems[delivery.target].handle(&inbox, &mut out);
             for (port, payload) in out.emits {
                 self.route(delivery.target, port, payload);
@@ -132,11 +124,7 @@ impl Runner {
 
     fn route(&mut self, source: SystemId, port: Port, payload: Vec<u8>) {
         match self.couplings.get_mut(&(source, port)) {
-            None => self.external.push(Emission {
-                source,
-                port,
-                payload,
-            }),
+            None => self.external.push(Emission { source, port, payload }),
             Some(coupling) => {
                 let seq = coupling.next_seq;
                 coupling.next_seq += 1;
@@ -148,7 +136,7 @@ impl Runner {
                         payload: payload.clone(),
                     });
                 }
-            }
+            },
         }
     }
 }
@@ -169,7 +157,8 @@ mod tests {
     struct Tag(u8);
     impl Behavior for Tag {
         fn handle(&mut self, inbox: &Inbox, out: &mut Effects) {
-            let mut report = vec![self.0, inbox.seq as u8];
+            let seq = u8::try_from(inbox.seq).expect("the test sends fewer than 256 messages");
+            let mut report = vec![self.0, seq];
             report.extend_from_slice(inbox.payload);
             out.emit(0, report);
         }
@@ -188,19 +177,10 @@ mod tests {
 
         grid.run();
 
-        let got: Vec<Vec<u8>> = grid
-            .take_external()
-            .into_iter()
-            .map(|e| e.payload)
-            .collect();
+        let got: Vec<Vec<u8>> = grid.take_external().into_iter().map(|e| e.payload).collect();
         assert_eq!(
             got,
-            vec![
-                b"a\x00x".to_vec(),
-                b"b\x00x".to_vec(),
-                b"a\x01y".to_vec(),
-                b"b\x01y".to_vec()
-            ],
+            vec![b"a\x00x".to_vec(), b"b\x00x".to_vec(), b"a\x01y".to_vec(), b"b\x01y".to_vec()],
         );
     }
 }

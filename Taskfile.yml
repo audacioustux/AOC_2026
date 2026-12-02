@@ -1,0 +1,28 @@
+version: "3"
+
+# Same shape as TheGrid's Taskfile (nobinalo/TheGrid): `task ci:check` is the one gate a
+# change must pass before it is committed.
+
+tasks:
+  cargo:fmt:check:
+    desc: "Check formatting"
+    cmd: cargo fmt --all --check
+
+  cargo:lint:
+    desc: "Run clippy with warnings denied"
+    cmd: cargo clippy --locked --all-targets -- -D warnings
+
+  cargo:test:
+    desc: "Run tests"
+    cmd: cargo test --locked
+
+  run:
+    desc: "Run a solution: task run -- day02 1 <input-file>"
+    cmd: cargo run --locked -- {{.CLI_ARGS}}
+
+  ci:check:
+    desc: "Run the quality gate"
+    deps:
+      - cargo:fmt:check
+      - cargo:lint
+      - cargo:test

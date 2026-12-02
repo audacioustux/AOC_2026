@@ -14,7 +14,8 @@ fn main() -> ExitCode {
     let solve: fn(&[u8]) -> Result<u64, String> = match (day.as_str(), part.as_str()) {
         ("day01", "1") => |input| day01::solve(day01::Part::One, input).map_err(|e| e.to_string()),
         ("day01", "2") => |input| day01::solve(day01::Part::Two, input).map_err(|e| e.to_string()),
-        ("day02", "1") => |input| day02::solve(input).map_err(|e| e.to_string()),
+        ("day02", "1") => |input| day02::solve(day02::Part::One, input).map_err(|e| e.to_string()),
+        ("day02", "2") => |input| day02::solve(day02::Part::Two, input).map_err(|e| e.to_string()),
         _ => {
             eprintln!("no solution yet for {day} part {part}");
             return ExitCode::from(2);

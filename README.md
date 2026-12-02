@@ -28,7 +28,7 @@ inputs are personal to each AoC account.
 ```
 src/systems.rs   the Grid-shaped core: Behavior, Inbox, Effects, Runner (couplings, FIFO delivery)
 src/day01.rs     day 1 as three Systems wired in a line, plus its tests
-src/day02.rs     day 2 as two Systems wired in a line, plus its tests
+src/day02.rs     day 2: four Systems, with the picker as the only part-specific one, plus its tests
 src/main.rs      CLI: aoc2026 <day> <part> <input-file>
 Taskfile.yml     the gate (task ci:check) and the run command
 rust-toolchain.toml, rustfmt.toml, clippy.toml   copied from TheGrid (see Tooling)
@@ -54,18 +54,25 @@ shared. Ties are broken by the smaller ID. A malformed line stops the Scanner be
 ## Day 2: Systems
 
 ```
-host text ─▶ [Parser] ──instructions──▶ [Walker] ──total──▶ host (report)
-                 └──────── report (bad character) ──────────▶ host
+host text ─▶ [Parser] ──instructions──▶ [Picker] ──go / pick / empty──▶ [Walker] ─▶ host (total)
+                 │                         ▲  │                            │
+                 │                         └──┴──────── want(at) ──────────┘
+                 └──────── report (bad character) ─────────────────────────▶ host
 ```
 
-| System | State                           | Speaks when                    | Job |
-|--------|---------------------------------|--------------------------------|-----|
-| Parser | none                            | the program arrives            | each colour → an instruction, then `End`; or a bad-character report, and then nothing |
-| Walker | where the robot stands, distance so far | an instruction or `End` arrives | walks to the next waypoint of that colour; on `End`, reports the total |
+| System | State | Speaks when | Job |
+|--------|-------|-------------|-----|
+| Parser | none | the program arrives | each colour → an instruction, then `End`; or a bad-character report, and then nothing |
+| Picker | the colours not yet used (part 1: the program in order; part 2: counts by colour) | an instruction, `End`, or a `want` arrives | part 1 hands out the next colour in order; part 2 hands out the colour furthest from where the robot stands |
+| Walker | where the robot stands, distance so far | `go` or a `pick` arrives | asks for the next colour; walks to it and adds the distance; on `empty`, reports the total |
 
 The waypoints repeat `roygbv`, and the robot starts on red. An instruction walks forward to the
 next waypoint of that colour. The same colour as the robot stands on is a full lap of six.
 Whitespace is ignored.
+
+Part 2 swaps only the Picker. The Walker asks the picker for each colour from wherever it stands,
+so the picker can choose by the robot's position. Each colour has a different distance from the
+robot, so the choice never ties.
 
 ## Model mapping (and what moves to TheGrid)
 
@@ -111,6 +118,6 @@ yet), the linker tuning in `.cargo/config.toml` (tuned for TheGrid's build machi
 ## Status
 
 - Day 1, parts 1 and 2: implemented and tested.
-- Day 2, part 1: implemented and tested. Part 2 is not written yet.
+- Day 2, parts 1 and 2: implemented and tested.
 
 The answers to both days are not recorded in this repo, as Advent of Code asks.

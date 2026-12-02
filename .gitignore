@@ -1,0 +1,4 @@
+/target
+# Puzzle inputs are personal to each AoC account; keep them out of git.
+/inputs/
+*.input.txt

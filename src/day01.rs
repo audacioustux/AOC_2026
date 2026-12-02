@@ -1,4 +1,5 @@
-//! Day 1, "Dusty Shed": multiply together the three IDs that appear most often.
+//! Day 1, "Dusty Shed": multiply together the three IDs that appear most often (part 1),
+//! or the three that appear least often (part 2).
 //!
 //! Three Systems, wired in a line. Each has one job and one inbound port:
 //!
@@ -39,7 +40,7 @@ const TAG_OVERFLOW: u8 = 13;
 pub enum Day01Error {
     /// Line `line` (1-based) is not a whole number.
     MalformedLine(u64),
-    /// Fewer than three distinct IDs, so there is no three most common.
+    /// Fewer than three distinct IDs, so there are not three to rank.
     TooFewIds(u64),
     /// The product does not fit in a `u64`.
     Overflow,
@@ -60,12 +61,26 @@ impl fmt::Display for Day01Error {
 
 impl std::error::Error for Day01Error {}
 
-/// Solve part 1 for the whole puzzle input, delivered as one message to the Scanner.
-pub fn solve(input: &[u8]) -> Result<u64, Day01Error> {
+/// Which part of the puzzle to solve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The three most common IDs.
+    One,
+    /// The three least common IDs.
+    Two,
+}
+
+/// Solve one part for the whole puzzle input, delivered as one message to the Scanner.
+/// Only the Answer System differs between the parts; Scanner and Tally are shared.
+pub fn solve(part: Part, input: &[u8]) -> Result<u64, Day01Error> {
+    let rank = match part {
+        Part::One => Rank::MostCommon,
+        Part::Two => Rank::LeastCommon,
+    };
     let mut grid = Runner::new();
     let scanner = grid.add(Scanner);
     let tally = grid.add(Tally::default());
-    let answer = grid.add(Answer);
+    let answer = grid.add(Answer { rank });
     grid.couple((scanner, SCANNER_OUT_IDS), (tally, IN));
     grid.couple((tally, TALLY_OUT_COUNTS), (answer, IN));
 
@@ -228,8 +243,18 @@ impl Behavior for Tally {
     }
 }
 
-/// Answers the puzzle from the counts. It holds no state.
-struct Answer;
+/// Which end of the frequency ranking the answer takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rank {
+    MostCommon,
+    LeastCommon,
+}
+
+/// Answers the puzzle from the counts. It holds no state; the ranking is fixed when the
+/// System is made.
+struct Answer {
+    rank: Rank,
+}
 
 impl Behavior for Answer {
     fn handle(&mut self, inbox: &Inbox, out: &mut Effects) {
@@ -238,20 +263,26 @@ impl Behavior for Answer {
         };
         out.emit(
             ANSWER_OUT_REPORT,
-            three_most_common_product(counts).encode(),
+            three_ranked_product(counts, self.rank).encode(),
         );
     }
 }
 
-/// The three most common IDs, multiplied. Ties are broken by the smaller ID, so the same
-/// input always gives the same product.
-fn three_most_common_product(mut counts: Vec<(u64, u64)>) -> Report {
+/// The three IDs at one end of the ranking, multiplied. Ties are broken by the smaller ID,
+/// so the same input always gives the same product.
+fn three_ranked_product(mut counts: Vec<(u64, u64)>, rank: Rank) -> Report {
     if counts.len() < 3 {
         return Report::TooFew {
             distinct: counts.len() as u64,
         };
     }
-    counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    counts.sort_by(|a, b| {
+        let by_count = match rank {
+            Rank::MostCommon => b.1.cmp(&a.1),
+            Rank::LeastCommon => a.1.cmp(&b.1),
+        };
+        by_count.then(a.0.cmp(&b.0))
+    });
     counts
         .iter()
         .take(3)
@@ -276,32 +307,47 @@ mod tests {
 
     #[test]
     fn the_puzzle_example_gives_186276() {
-        assert_eq!(solve(EXAMPLE), Ok(186_276));
+        assert_eq!(solve(Part::One, EXAMPLE), Ok(186_276));
     }
 
     #[test]
     fn trailing_spaces_and_blank_lines_are_skipped() {
         // 57 appears twice, 76 and 43 once each: 57 × 43 × 76.
-        assert_eq!(solve(b"57 \n\n57\n76\n43\n\n"), Ok(186_276));
+        assert_eq!(solve(Part::One, b"57 \n\n57\n76\n43\n\n"), Ok(186_276));
+    }
+
+    #[test]
+    fn part_two_of_the_example_gives_193050() {
+        // The three least common IDs are 55 (once), 45 (twice), 78 (three times).
+        assert_eq!(solve(Part::Two, EXAMPLE), Ok(193_050));
+    }
+
+    #[test]
+    fn part_two_ties_are_broken_by_the_smaller_id() {
+        // Counts: 4→1; 1, 2, 3→2 each. Least three by (count asc, id asc) are 4, 1, 2: 4 × 1 × 2.
+        assert_eq!(solve(Part::Two, b"1\n1\n2\n2\n3\n3\n4\n"), Ok(8));
     }
 
     #[test]
     fn a_bad_line_is_reported_with_its_number_and_no_answer_is_given() {
         assert_eq!(
-            solve(b"57\n5x\n43\n76\n"),
+            solve(Part::One, b"57\n5x\n43\n76\n"),
             Err(Day01Error::MalformedLine(2))
         );
     }
 
     #[test]
     fn fewer_than_three_distinct_ids_is_an_error() {
-        assert_eq!(solve(b"5\n5\n5\n"), Err(Day01Error::TooFewIds(1)));
+        assert_eq!(
+            solve(Part::One, b"5\n5\n5\n"),
+            Err(Day01Error::TooFewIds(1))
+        );
     }
 
     #[test]
     fn a_product_that_does_not_fit_is_an_error_not_a_wrap() {
         assert_eq!(
-            solve(b"4294967296\n4294967297\n4294967298\n"),
+            solve(Part::One, b"4294967296\n4294967297\n4294967298\n"),
             Err(Day01Error::Overflow)
         );
     }
@@ -309,6 +355,6 @@ mod tests {
     #[test]
     fn ties_are_broken_by_the_smaller_id() {
         // Counts: 9→2, 4→2, 7→2, 1→1. Top three by (count desc, id asc) are 4, 7, 9.
-        assert_eq!(solve(b"9\n9\n4\n4\n7\n7\n1\n"), Ok(4 * 7 * 9));
+        assert_eq!(solve(Part::One, b"9\n9\n4\n4\n7\n7\n1\n"), Ok(4 * 7 * 9));
     }
 }
